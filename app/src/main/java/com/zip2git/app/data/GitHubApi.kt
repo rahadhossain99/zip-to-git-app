@@ -122,8 +122,7 @@ class GitHubApi {
         // If empty repository, seed initial README via Contents API so Git Tree API works cleanly
         if (latestCommitSha == null) {
             onProgress("খালি রিপোজিটরি প্রস্তুত হচ্ছে...", 0.12f)
-            val seedB64 = Base64.encodeToString("# $repo
-".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+            val seedB64 = Base64.encodeToString("# $repo\n".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
             val initBody = JSONObject().apply {
                 put("message", "Initial commit via Zip2Git")
                 put("content", seedB64)
