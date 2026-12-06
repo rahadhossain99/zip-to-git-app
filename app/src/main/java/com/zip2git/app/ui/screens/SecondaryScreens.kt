@@ -246,8 +246,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = state.logs.joinToString("
-"),
+                    text = state.logs.joinToString("\n"),
                     color = Color(0xFFD9E2EC),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.5.sp,
