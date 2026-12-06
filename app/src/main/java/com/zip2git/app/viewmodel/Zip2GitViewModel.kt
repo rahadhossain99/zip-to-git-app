@@ -226,7 +226,7 @@ class Zip2GitViewModel(application: Application) : AndroidViewModel(application)
             showToast("আগে সেটিংস থেকে GitHub টোকেন সংযুক্ত করুন")
             return
         }
-        val cleanName = name.trim().replace(Regex("\s+"), "-")
+        val cleanName = name.trim().replace(Regex("\\s+"), "-")
         if (cleanName.isEmpty()) {
             showToast("রিপোজিটরির নাম লিখুন")
             return
