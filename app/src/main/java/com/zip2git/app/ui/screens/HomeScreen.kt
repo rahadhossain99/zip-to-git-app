@@ -30,6 +30,7 @@ import com.zip2git.app.viewmodel.Zip2GitUiState
 fun HomeScreen(
     state: Zip2GitUiState,
     onPickZip: () -> Unit,
+    onPickSingleFile: () -> Unit,
     onRepoSearchChanged: (String) -> Unit,
     onSelectRepo: (com.zip2git.app.data.GitHubRepo) -> Unit,
     onBranchChanged: (String) -> Unit,
@@ -198,36 +199,54 @@ fun HomeScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Minimal Tap-to-Pick ZIP Area
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = AccentSoft.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, AccentBlue.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onPickZip() }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                // Side-by-side ZIP Upload & Single-File Update
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = AccentSoft.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, AccentBlue.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onPickZip() }
                     ) {
-                        Icon(Icons.Outlined.FolderZip, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(26.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = state.zipFileName.ifEmpty { "ফোন থেকে .zip ফাইল বাছুন" },
-                                style = MaterialTheme.typography.titleSmall,
-                                color = InkDark,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (includedCount > 0) "বদলাতে আবার ট্যাপ করুন" else "সব ফাইল ও ফোল্ডার অটোমেটিক আনজিপ হবে",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkMuted
-                            )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(Icons.Outlined.FolderZip, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.height(4.dp))
+                            Text("ZIP ফাইল বাছুন", style = MaterialTheme.typography.titleSmall, color = InkDark, maxLines = 1)
+                            Text("সম্পূর্ণ প্রজেক্ট", fontSize = 11.sp, color = InkMuted)
                         }
                     }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = InputBg,
+                        border = BorderStroke(1.dp, BorderHairline),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onPickSingleFile() }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(Icons.Outlined.UploadFile, contentDescription = null, tint = InkDark, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.height(4.dp))
+                            Text("১টি ফাইল আপডেট", style = MaterialTheme.typography.titleSmall, color = InkDark, maxLines = 1)
+                            Text("শুধু ওই ফাইল বদলাবে", fontSize = 11.sp, color = InkMuted)
+                        }
+                    }
+                }
+                if (state.zipFileName.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "সিলেক্টেড: ${state.zipFileName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SuccessGreen,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -242,8 +261,8 @@ fun HomeScreen(
                 HorizontalDivider(color = BorderHairline, thickness = 0.8.dp)
 
                 MinimalSwitchRow(
-                    title = "অতিরিক্ত রুট ফোল্ডার বাদ দিন",
-                    subtitle = "ভেতরের ফাইল সরাসরি রিপোর রুটে যাবে",
+                    title = "বাড়তি উপরের ফোল্ডার বাদ দিন",
+                    subtitle = "ZIP-এর ভেতরের ফাইল সরাসরি রিপোর মূল পেজে যাবে",
                     checked = state.stripRootFolder,
                     onCheckedChange = { onToggleStripRoot() }
                 )

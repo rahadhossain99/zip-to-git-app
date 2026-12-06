@@ -66,6 +66,12 @@ private fun Zip2GitAppRoot(vm: Zip2GitViewModel = viewModel()) {
         if (uri != null) vm.loadZipUri(uri)
     }
 
+    val singleFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) vm.loadSingleFileUri(uri)
+    }
+
     val tabTitles = listOf("Zip2Git", "ZIP ফাইলসমূহ", "অটো README", "সেটিংস")
 
     Scaffold(
@@ -119,6 +125,7 @@ private fun Zip2GitAppRoot(vm: Zip2GitViewModel = viewModel()) {
                 0 -> HomeScreen(
                     state = state,
                     onPickZip = { zipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) },
+                    onPickSingleFile = { singleFileLauncher.launch(arrayOf("*/*")) },
                     onRepoSearchChanged = vm::onRepoSearchChanged,
                     onSelectRepo = vm::selectRepo,
                     onBranchChanged = vm::onBranchChanged,

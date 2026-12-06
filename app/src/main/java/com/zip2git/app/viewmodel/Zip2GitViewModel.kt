@@ -255,6 +255,30 @@ class Zip2GitViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+
+    fun loadSingleFileUri(uri: Uri) {
+        val resolver = getApplication<Application>().contentResolver
+        val fileName = resolveFileName(uri)
+        viewModelScope.launch {
+            try {
+                log("ফাইল পড়া হচ্ছে: $fileName")
+                val item = ZipProcessor.readSingleFile(resolver, uri, fileName)
+                _uiState.update {
+                    it.copy(
+                        zipFileName = fileName,
+                        files = listOf(item),
+                        lastPushResult = null
+                    )
+                }
+                log("আপডেটের জন্য প্রস্তুত: $fileName")
+                showToast("$fileName প্রস্তুত — পুশ করলেই রিপোতে আপডেট হয়ে যাবে!")
+            } catch (e: Exception) {
+                log("ফাইল ত্রুটি: ${e.message}")
+                showToast("ফাইল পড়া যায়নি")
+            }
+        }
+    }
+
     fun loadZipUri(uri: Uri) {
         val resolver = getApplication<Application>().contentResolver
         val fileName = resolveFileName(uri)

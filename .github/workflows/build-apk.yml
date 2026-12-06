@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Release APK
 
 on:
   push:
@@ -21,13 +21,25 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.9'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Generate Release Signing Keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore app/zip2git-release.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias zip2git \
+            -storepass zip2git123 -keypass zip2git123 \
+            -dname "CN=Zip2Git, OU=App, O=Zip2Git, L=Dhaka, S=BD, C=BD"
 
-      - name: Upload APK Artifact
+      - name: Build Signed Release APK
+        run: gradle assembleRelease --stacktrace
+
+      - name: Rename Release APK
+        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/Zip2Git-release.apk
+
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Zip2Git-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Zip2Git-release-apk
+          path: app/build/outputs/apk/release/Zip2Git-release.apk

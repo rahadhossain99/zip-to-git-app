@@ -52,6 +52,26 @@ object ZipProcessor {
         applyRootStripping(rawItems, stripSingleRoot)
     }
 
+
+    suspend fun readSingleFile(
+        resolver: ContentResolver,
+        uri: Uri,
+        fileName: String,
+        targetFolder: String = ""
+    ): ZipEntryItem = withContext(Dispatchers.IO) {
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+        val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        val cleanFolder = targetFolder.trim().trim('/')
+        val fullPath = if (cleanFolder.isNotEmpty()) "$cleanFolder/$fileName" else fileName
+        ZipEntryItem(
+            origPath = fullPath,
+            path = fullPath,
+            sizeBytes = bytes.size.toLong(),
+            base64Content = b64,
+            included = true
+        )
+    }
+
     fun applyRootStripping(items: List<ZipEntryItem>, stripRoot: Boolean): List<ZipEntryItem> {
         if (!stripRoot || items.isEmpty()) {
             return items.map { it.copy(path = it.origPath) }
