@@ -1,0 +1,1 @@
+-keep class com.zip2git.app.** { *; }
