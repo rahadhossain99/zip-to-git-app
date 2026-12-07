@@ -134,7 +134,7 @@ object ZipProcessor {
     fun parseRepoUrl(raw: String): RepoRef? {
         val clean = raw.trim().removeSuffix(".git").trimEnd('/')
         if (clean.isEmpty()) return null
-        val regex = Regex("github\\.com/([^/\s\]+)/([^/\\s]+)", RegexOption.IGNORE_CASE)
+        val regex = Regex("github\\.com/([^/\\s]+)/([^/\\s]+)", RegexOption.IGNORE_CASE)
         val m = regex.find(clean)
         if (m != null) return RepoRef(m.groupValues[1], m.groupValues[2])
         val parts = clean.split('/').filter { it.isNotBlank() }
