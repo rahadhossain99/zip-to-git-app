@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,14 +17,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zip2git.app.data.GitHubRepo
 import com.zip2git.app.data.ZipProcessor
 import com.zip2git.app.ui.components.HeroBanner
+import com.zip2git.app.ui.components.RepoPickerSheet
 import com.zip2git.app.ui.theme.*
+import com.zip2git.app.viewmodel.RepoVisibilityFilter
 import com.zip2git.app.viewmodel.Zip2GitUiState
 
 @Composable
@@ -32,19 +37,24 @@ fun HomeScreen(
     onPickZip: () -> Unit,
     onPickSingleFile: () -> Unit,
     onRepoSearchChanged: (String) -> Unit,
-    onSelectRepo: (com.zip2git.app.data.GitHubRepo) -> Unit,
+    onRepoFilterChanged: (RepoVisibilityFilter) -> Unit,
+    onClearRepoSearch: () -> Unit,
+    onSelectRepo: (GitHubRepo) -> Unit,
+    onSelectDirectRepoUrl: (String) -> Unit,
+    onRefreshRepos: () -> Unit,
     onBranchChanged: (String) -> Unit,
     onCommitChanged: (String) -> Unit,
     onToggleAutoReadme: () -> Unit,
     onToggleStripRoot: () -> Unit,
     onPush: () -> Unit,
     onOpenNewRepo: () -> Unit,
+    onOpenSettings: () -> Unit,
     onCopyCdn: () -> Unit,
     onOpenGuide: () -> Unit,
     onReset: () -> Unit,
     onOpenRepoExternal: (String) -> Unit
 ) {
-    var repoDropdownExpanded by remember { mutableStateOf(false) }
+    var showRepoPicker by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -77,70 +87,133 @@ fun HomeScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Searchable Dropdown + Direct URL Box
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = state.repoSearchQuery,
-                        onValueChange = {
-                            onRepoSearchChanged(it)
-                            if (state.repos.isNotEmpty()) repoDropdownExpanded = true
-                        },
-                        placeholder = {
-                            Text(
-                                "রিপো খুঁজুন বা GitHub লিংক পেস্ট করুন...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkMuted
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Outlined.Search, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
-                        },
-                        trailingIcon = {
-                            if (state.repos.isNotEmpty()) {
-                                IconButton(onClick = { repoDropdownExpanded = !repoDropdownExpanded }) {
-                                    Icon(
-                                        if (repoDropdownExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        tint = InkDark
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AccentBlue,
-                            unfocusedBorderColor = BorderHairline,
-                            focusedContainerColor = SurfaceWhite,
-                            unfocusedContainerColor = InputBg
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                // Clean Repository Selector Trigger (opens full RepoPickerSheet)
+                val selectedRepo = state.selectedRepo
+                val selectedRef = state.selectedRepoRef
+                val hasSelection = selectedRepo != null || selectedRef != null
 
-                    DropdownMenu(
-                        expanded = repoDropdownExpanded && state.filteredRepos.isNotEmpty(),
-                        onDismissRequest = { repoDropdownExpanded = false },
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (hasSelection) AccentSoft.copy(alpha = 0.55f) else InputBg,
+                    border = BorderStroke(
+                        width = if (hasSelection) 1.2.dp else 1.dp,
+                        color = if (hasSelection) AccentBlue.copy(alpha = 0.45f) else BorderHairline
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 60.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showRepoPicker = true }
+                        .testTag("repo_selector_button")
+                ) {
+                    Row(
                         modifier = Modifier
-                            .background(SurfaceWhite)
-                            .heightIn(max = 240.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        state.filteredRepos.take(25).forEach { repo ->
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(repo.name, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = InkDark)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (hasSelection) AccentBlue.copy(alpha = 0.14f)
+                                    else SurfaceWhite
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    selectedRepo?.isPrivate == true -> Icons.Outlined.Lock
+                                    selectedRepo != null -> Icons.Outlined.FolderSpecial
+                                    selectedRef != null -> Icons.Outlined.Link
+                                    else -> Icons.Outlined.Search
+                                },
+                                contentDescription = "রিপোজিটরি বাছুন",
+                                tint = if (hasSelection) AccentBlue else InkMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (hasSelection) {
+                                Text(
+                                    text = selectedRepo?.name ?: selectedRef!!.repo,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = InkDark,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(1.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = selectedRepo?.fullName ?: "${selectedRef!!.owner}/${selectedRef.repo}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (selectedRepo != null) {
                                         Text(
-                                            "${repo.fullName} • ${if (repo.isPrivate) "Private" else "Public"}",
-                                            fontSize = 11.5.sp,
-                                            color = InkMuted
+                                            text = if (selectedRepo.isPrivate) "Private" else "Public",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (selectedRepo.isPrivate) Color(0xFFB26A00) else SuccessGreen,
+                                            modifier = Modifier
+                                                .background(
+                                                    if (selectedRepo.isPrivate) Color(0xFFFFF3E0) else SuccessBg,
+                                                    RoundedCornerShape(4.dp)
+                                                )
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
                                         )
                                     }
-                                },
-                                onClick = {
-                                    onSelectRepo(repo)
-                                    repoDropdownExpanded = false
                                 }
-                            )
+                            } else {
+                                Text(
+                                    text = "রিপোজিটরি খুঁজুন ও সিলেক্ট করুন",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = InkDark,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "নাম দিয়ে সার্চ করুন বা GitHub লিংক পেস্ট করুন",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = SurfaceWhite,
+                            border = BorderStroke(1.dp, BorderHairline)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = if (hasSelection) "বদলান" else "খুঁজুন",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AccentBlue
+                                )
+                                Icon(
+                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = AccentBlue,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -357,7 +430,7 @@ fun HomeScreen(
                         onClick = onCopyCdn
                     )
                     UtilityGridIcon(
-                        icon = Icons.Outlined.HelpOutline,
+                        icon = Icons.AutoMirrored.Outlined.HelpOutline,
                         label = "টোকেন গাইড",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenGuide
@@ -373,6 +446,21 @@ fun HomeScreen(
 
             Spacer(Modifier.height(8.dp))
         }
+    }
+
+    if (showRepoPicker) {
+        RepoPickerSheet(
+            state = state,
+            onDismiss = { showRepoPicker = false },
+            onSearchChanged = onRepoSearchChanged,
+            onFilterChanged = onRepoFilterChanged,
+            onClearSearch = onClearRepoSearch,
+            onSelectRepo = onSelectRepo,
+            onSelectDirectUrl = onSelectDirectRepoUrl,
+            onRefreshRepos = onRefreshRepos,
+            onOpenNewRepo = onOpenNewRepo,
+            onOpenSettings = onOpenSettings
+        )
     }
 }
 

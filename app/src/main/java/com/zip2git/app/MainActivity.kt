@@ -8,8 +8,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -36,6 +38,7 @@ import com.zip2git.app.viewmodel.Zip2GitViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
             Zip2GitTheme {
                 Zip2GitAppRoot()
@@ -121,19 +124,31 @@ private fun Zip2GitAppRoot(vm: Zip2GitViewModel = viewModel()) {
         }
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding)) {
+            if (currentTab != 0) {
+                BackHandler { currentTab = 0 }
+            }
             when (currentTab) {
                 0 -> HomeScreen(
                     state = state,
                     onPickZip = { zipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) },
                     onPickSingleFile = { singleFileLauncher.launch(arrayOf("*/*")) },
                     onRepoSearchChanged = vm::onRepoSearchChanged,
+                    onRepoFilterChanged = vm::onRepoVisibilityFilterChanged,
+                    onClearRepoSearch = vm::clearRepoSearch,
                     onSelectRepo = vm::selectRepo,
+                    onSelectDirectRepoUrl = { raw ->
+                        if (!vm.selectDirectRepoUrl(raw)) {
+                            vm.showToast("সঠিক GitHub রিপো লিংক দিন")
+                        }
+                    },
+                    onRefreshRepos = vm::refreshRepos,
                     onBranchChanged = vm::onBranchChanged,
                     onCommitChanged = vm::onCommitMessageChanged,
                     onToggleAutoReadme = vm::toggleAutoReadme,
                     onToggleStripRoot = vm::toggleStripRoot,
                     onPush = vm::pushToGitHub,
                     onOpenNewRepo = { showNewRepo = true },
+                    onOpenSettings = { currentTab = 3 },
                     onCopyCdn = {
                         val ref = ZipProcessor.parseRepoUrl(state.selectedRepoUrl)
                         if (ref == null) {
@@ -152,7 +167,11 @@ private fun Zip2GitAppRoot(vm: Zip2GitViewModel = viewModel()) {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     }
                 )
-                1 -> FilesScreen(state = state, onToggleFile = vm::toggleFileIncluded)
+                1 -> FilesScreen(
+                    state = state,
+                    onToggleFile = vm::toggleFileIncluded,
+                    onSetFilesIncluded = vm::setFilesIncluded
+                )
                 2 -> ReadmeScreen(
                     state = state,
                     onReadmeChanged = vm::onReadmeChanged,

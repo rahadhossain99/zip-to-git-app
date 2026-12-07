@@ -16,13 +16,21 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+enum class RepoVisibilityFilter {
+    ALL,
+    PUBLIC,
+    PRIVATE
+}
+
 data class Zip2GitUiState(
     val tokenInput: String = "",
     val isConnected: Boolean = false,
     val isVerifying: Boolean = false,
+    val isRefreshingRepos: Boolean = false,
     val user: GitHubUser? = null,
     val repos: List<GitHubRepo> = emptyList(),
     val repoSearchQuery: String = "",
+    val repoVisibilityFilter: RepoVisibilityFilter = RepoVisibilityFilter.ALL,
     val selectedRepoUrl: String = "",
     val branch: String = "main",
     val commitMessage: String = "Sync project files via Zip2Git",
@@ -39,20 +47,55 @@ data class Zip2GitUiState(
     val logs: List<String> = listOf("Zip2Git প্রস্তুত।"),
     val toastMessage: String? = null
 ) {
+    val selectedRepoRef: RepoRef?
+        get() = ZipProcessor.parseRepoUrl(selectedRepoUrl)
+
+    val selectedRepo: GitHubRepo?
+        get() {
+            val ref = selectedRepoRef ?: return null
+            val targetFull = "${ref.owner}/${ref.repo}"
+            return repos.firstOrNull {
+                it.fullName.equals(targetFull, ignoreCase = true) ||
+                    it.htmlUrl.equals(selectedRepoUrl.trim().trimEnd('/'), ignoreCase = true)
+            }
+        }
+
+    val directQueryRepoRef: RepoRef?
+        get() {
+            val raw = repoSearchQuery.trim()
+            if (raw.isEmpty()) return null
+            return ZipProcessor.parseRepoUrl(raw)
+        }
+
     val filteredRepos: List<GitHubRepo>
         get() {
-            val q = repoSearchQuery.trim().lowercase()
-            if (q.isEmpty()) return repos
-            return repos.filter {
-                it.name.lowercase().contains(q) || it.fullName.lowercase().contains(q)
+            val visibilityMatched = when (repoVisibilityFilter) {
+                RepoVisibilityFilter.ALL -> repos
+                RepoVisibilityFilter.PUBLIC -> repos.filter { !it.isPrivate }
+                RepoVisibilityFilter.PRIVATE -> repos.filter { it.isPrivate }
             }
+            val q = repoSearchQuery.trim().lowercase(Locale.ROOT)
+            if (q.isEmpty()) return visibilityMatched
+            return visibilityMatched
+                .filter { repo ->
+                    repo.name.lowercase(Locale.ROOT).contains(q) ||
+                        repo.fullName.lowercase(Locale.ROOT).contains(q) ||
+                        repo.defaultBranch.lowercase(Locale.ROOT).contains(q)
+                }
+                .sortedWith(
+                    compareBy<GitHubRepo>(
+                        { !it.name.equals(q, ignoreCase = true) },
+                        { !it.name.lowercase(Locale.ROOT).startsWith(q) },
+                        { !it.fullName.lowercase(Locale.ROOT).startsWith(q) }
+                    )
+                )
         }
 
     val activeStep: Int
         get() = when {
             lastPushResult != null -> 5
-            isConnected && ZipProcessor.parseRepoUrl(selectedRepoUrl) != null && files.isNotEmpty() -> 4
-            isConnected && ZipProcessor.parseRepoUrl(selectedRepoUrl) != null -> 3
+            isConnected && selectedRepoRef != null && files.isNotEmpty() -> 4
+            isConnected && selectedRepoRef != null -> 3
             isConnected -> 2
             else -> 1
         }
@@ -100,9 +143,18 @@ class Zip2GitViewModel(application: Application) : AndroidViewModel(application)
 
     fun onRepoSearchChanged(query: String) {
         _uiState.update { it.copy(repoSearchQuery = query) }
-        // If user pasted a direct GitHub URL or owner/repo in search box, auto-select it too
-        if (ZipProcessor.parseRepoUrl(query) != null) {
-            selectRepoUrl(query.trim())
+    }
+
+    fun onRepoVisibilityFilterChanged(filter: RepoVisibilityFilter) {
+        _uiState.update { it.copy(repoVisibilityFilter = filter) }
+    }
+
+    fun clearRepoSearch() {
+        _uiState.update {
+            it.copy(
+                repoSearchQuery = "",
+                repoVisibilityFilter = RepoVisibilityFilter.ALL
+            )
         }
     }
 
@@ -113,17 +165,63 @@ class Zip2GitViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 selectedRepoUrl = repo.htmlUrl,
                 branch = repo.defaultBranch,
-                repoSearchQuery = repo.fullName,
+                repoSearchQuery = "",
+                repoVisibilityFilter = RepoVisibilityFilter.ALL,
                 lastPushResult = null
             )
         }
         regenerateReadmeIfNeeded()
     }
 
-    fun selectRepoUrl(url: String) {
-        prefs.lastRepoUrl = url
-        _uiState.update { it.copy(selectedRepoUrl = url, lastPushResult = null) }
+    fun selectDirectRepoUrl(rawInput: String): Boolean {
+        val ref = ZipProcessor.parseRepoUrl(rawInput) ?: return false
+        val matched = _uiState.value.repos.firstOrNull {
+            it.fullName.equals("${ref.owner}/${ref.repo}", ignoreCase = true)
+        }
+        if (matched != null) {
+            selectRepo(matched)
+            return true
+        }
+        val normalizedUrl = "https://github.com/${ref.owner}/${ref.repo}"
+        prefs.lastRepoUrl = normalizedUrl
+        _uiState.update {
+            it.copy(
+                selectedRepoUrl = normalizedUrl,
+                repoSearchQuery = "",
+                repoVisibilityFilter = RepoVisibilityFilter.ALL,
+                lastPushResult = null
+            )
+        }
         regenerateReadmeIfNeeded()
+        return true
+    }
+
+    fun refreshRepos() {
+        val tok = prefs.token.ifEmpty { _uiState.value.tokenInput.trim() }
+        if (tok.isEmpty()) {
+            showToast("আগে সেটিংস থেকে GitHub টোকেন সংযুক্ত করুন")
+            return
+        }
+        if (_uiState.value.isRefreshingRepos) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshingRepos = true) }
+            try {
+                val repos = api.listRepos(tok)
+                _uiState.update {
+                    it.copy(
+                        repos = repos,
+                        isConnected = true,
+                        isRefreshingRepos = false
+                    )
+                }
+                log("রিপো লিস্ট রিফ্রেশ হয়েছে (${repos.size}টি)")
+                showToast("${repos.size}টি রিপোজিটরি লোড হয়েছে")
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isRefreshingRepos = false) }
+                log("রিপো রিফ্রেশ ত্রুটি: ${e.message}")
+                showToast(e.message ?: "রিপো লিস্ট লোড করা যায়নি")
+            }
+        }
     }
 
     fun onBranchChanged(value: String) {
@@ -164,10 +262,21 @@ class Zip2GitViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(overwriteReadme = next) }
     }
 
-    fun toggleFileIncluded(index: Int) {
+    fun toggleFileIncluded(origPath: String) {
         _uiState.update { st ->
-            val updated = st.files.mapIndexed { i, item ->
-                if (i == index) item.copy(included = !item.included) else item
+            val updated = st.files.map { item ->
+                if (item.origPath == origPath) item.copy(included = !item.included) else item
+            }
+            st.copy(files = updated)
+        }
+        regenerateReadmeIfNeeded()
+    }
+
+    fun setFilesIncluded(origPaths: Set<String>, included: Boolean) {
+        if (origPaths.isEmpty()) return
+        _uiState.update { st ->
+            val updated = st.files.map { item ->
+                if (item.origPath in origPaths) item.copy(included = included) else item
             }
             st.copy(files = updated)
         }
@@ -241,7 +350,8 @@ class Zip2GitViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(
                         repos = updatedRepos,
                         selectedRepoUrl = created.htmlUrl,
-                        repoSearchQuery = created.fullName,
+                        repoSearchQuery = "",
+                        repoVisibilityFilter = RepoVisibilityFilter.ALL,
                         branch = created.defaultBranch
                     )
                 }
